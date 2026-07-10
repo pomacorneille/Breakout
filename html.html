@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Breakout Avancé</title>
+<style>
+  body { text-align: center; background: #111; color: white; font-family: Arial; }
+  #gameCanvas { background: black; border: 3px solid white; display: block; margin: 20px auto; }
+  button { margin: 5px; padding: 10px 20px; font-size: 16px; cursor: pointer; }
+  #stats { margin-bottom: 10px; display:flex; justify-content:center; gap:20px; }
+  #controls { margin-top: 20px; display: grid; grid-template-columns: 60px 60px 60px; grid-template-rows: 60px 60px 60px; gap:10px; justify-content:center; }
+  .control-btn { background: #333; color:white; font-size:24px; border-radius:10px; border:none; }
+  .control-btn:active { background:#555; }
+</style>
+</head>
+<body>
+
+<h1>🎮 Breakout Avancé</h1>
+
+<div id="stats">
+  <span>Score: <span id="score">0</span></span>
+  <span>Vies: <span id="lives">3</span></span>
+  <span>Niveau: <span id="level">1</span></span>
+</div>
+
+<canvas id="gameCanvas" width="480" height="320"></canvas>
+
+<div>
+  <button id="startBtn">▶ Jouer</button>
+  <button id="restartBtn">🔄 Rejouer</button>
+</div>
+
+<!-- Contrôles tactiles -->
+<div id="controls">
+  <div></div>
+  <button class="control-btn" id="up">⬆</button>
+  <div></div>
+  <button class="control-btn" id="left">⬅</button>
+  <div></div>
+  <button class="control-btn" id="right">➡</button>
+  <div></div>
+  <button class="control-btn" id="down">⬇</button>
+  <div></div>
+</div>
+
+<!-- Sons -->
+<audio id="brickSound" src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg"></audio>
+<audio id="paddleSound" src="https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg"></audio>
+<audio id="gameOverSound" src="https://actions.google.com/sounds/v1/cartoon/metal_thud.ogg"></audio>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const livesEl = document.getElementById("lives");
+const levelEl = document.getElementById("level");
+
+const startBtn = document.getElementById("startBtn");
+const restartBtn = document.getElementById("restartBtn");
+
+const brickSound = document.getElementById("brickSound");
+const paddleSound = document.getElementById("paddleSound");
+const gameOverSound = document.getElementById("gameOverSound");
+
+const ballRadius = 10;
+const paddleHeight = 10;
+const paddleWidth = 75;
+const brickRowCount = 5;
+const brickColumnCount = 7;
+const brickWidth = 55;
+const brickHeight = 20;
+const brickPadding = 10;
+const brickOffsetTop = 30;
+const brickOffsetLeft = 30;
+
+let x, y, dx, dy, paddleX;
+let rightPressed=false, leftPressed=false;
+let bricks=[], score, lives, level, game, speed;
+
+function initGame() {
+  x = canvas.width/2;
+  y = canvas.height-30;
+  dx = 2 + level*0.5;
+  dy = -2 - level*0.5;
+  paddleX = (canvas.width - paddleWidth)/2;
+  score = 0;
+  lives = 3;
+  level = 1;
+  speed = 10;
+  bricks = [];
+  for(let c=0;c<brickColumnCount;c++){
+    bricks[c]=[];
+    for(let r=0;r<brickRowCount;r++){
+      bricks[c][r]={x:0,y:0,status:1};
+    }
+  }
+  scoreEl.textContent=score;
+  livesEl.textContent=lives;
+  levelEl.textContent=level;
+}
+
+// Événements clavier
+document.addEventListener("keydown", e=>{if(e.key==="Right"||e.key==="ArrowRight")rightPressed=true;if(e.key==="Left"||e.key==="ArrowLeft")leftPressed=true;});
+document.addEventListener("keyup", e=>{if(e.key==="Right"||e.key==="ArrowRight")rightPressed=false;if(e.key==="Left"||e.key==="ArrowLeft")leftPressed=false;});
+
+// Contrôles tactiles
+document.getElementById("left").addEventListener("click", ()=>{if(paddleX>0)paddleX-=15;});
+document.getElementById("right").addEventListener("click", ()=>{if(paddleX<canvas.width-paddleWidth)paddleX+=15;});
+
+function drawBall(){ctx.beginPath();ctx.arc(x,y,ballRadius,0,Math.PI*2);ctx.fillStyle="red";ctx.fill();ctx.closePath();}
+function drawPaddle(){ctx.beginPath();ctx.rect(paddleX,canvas.height-paddleHeight,paddleWidth,paddleHeight);ctx.fillStyle="lime";ctx.fill();ctx.closePath();}
+function drawBricks(){for(let c=0;c<brickColumnCount;c++){for(let r=0;r<brickRowCount;r++){if(bricks[c][r].status===1){let brickX=c*(brickWidth+brickPadding)+brickOffsetLeft;let brickY=r*(brickHeight+brickPadding)+brickOffsetTop;bricks[c][r].x=brickX;bricks[c][r].y=brickY;ctx.beginPath();ctx.rect(brickX,brickY,brickWidth,brickHeight);ctx.fillStyle="blue";ctx.fill();ctx.closePath();}}}}
+
+function collisionDetection(){
+  for(let c=0;c<brickColumnCount;c++){
+    for(let r=0;r<brickRowCount;r++){
+      let b=bricks[c][r];
+      if(b.status===1){
+        if(x>b.x && x<b.x+brickWidth && y>b.y && y<b.y+brickHeight){
+          dy=-dy;
+          b.status=0;
+          score++;
+          brickSound.play();
+          scoreEl.textContent=score;
+          if(score===brickRowCount*brickColumnCount){level++;alert("🎉 Niveau "+(level-1)+" terminé !"); nextLevel();}
+        }
+      }
+    }
+  }
+}
+
+function nextLevel(){
+  dx+=0.5;dy-=0.5;
+  // réinitialiser les briques
+  for(let c=0;c<brickColumnCount;c++){
+    for(let r=0;r<brickRowCount;r++){
+      bricks[c][r].status=1;
+    }
+  }
+  x = canvas.width/2; y = canvas.height-30; paddleX=(canvas.width-paddleWidth)/2;
+  levelEl.textContent=level;
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBricks(); drawBall(); drawPaddle(); collisionDetection();
+
+  x+=dx; y+=dy;
+
+  // collision murs
+  if(x+dx>canvas.width-ballRadius || x+dx<ballRadius) dx=-dx;
+  if(y+dy<ballRadius) dy=-dy;
+  else if(y+dy>canvas.height-ballRadius){
+    if(x>paddleX && x<paddleX+paddleWidth){dy=-dy; paddleSound.play();}
+    else{lives--; livesEl.textContent=lives; gameOverSound.play();
+      if(lives===0){alert("💀 Game Over ! Score: "+score);clearInterval(game);}
+      else{x=canvas.width/2; y=canvas.height-30; dx=2+level*0.5; dy=-2-level*0.5; paddleX=(canvas.width-paddleWidth)/2;}
+    }
+  }
+
+  if(rightPressed && paddleX<canvas.width-paddleWidth)paddleX+=5;
+  if(leftPressed && paddleX>0)paddleX-=5;
+}
+
+startBtn.addEventListener("click", ()=>{clearInterval(game); initGame(); game=setInterval(draw,speed);});
+restartBtn.addEventListener("click", ()=>{clearInterval(game); initGame(); game=setInterval(draw,speed);});
+
+initGame();
+</script>
+
+</body>
+</html>
